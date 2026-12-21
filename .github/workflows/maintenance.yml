@@ -3,7 +3,7 @@ name: Optimize Zenith Striker assets
 on:
   push:
     branches:
-      - maintenance/zenith-striker-assets
+      - main
     paths:
       - .github/workflows/maintenance.yml
 
