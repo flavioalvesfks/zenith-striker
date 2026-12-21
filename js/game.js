@@ -523,7 +523,7 @@ async function refreshUniversalRanking() {
 }
 
 async function syncPendingScores() {
-    if (isSyncingScores || !navigator.onLine || !pendingScores.length || !playerProfile?.nickname) return;
+    if (isSyncingScores || !navigator.onLine || !playerProfile?.nickname) return;
     isSyncingScores = true;
     try {
         const player = await ensurePlayerRegistered();
