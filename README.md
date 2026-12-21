@@ -9,7 +9,7 @@
 * **JavaScript (ES6+):** Arquitetura baseada em Classes (POO) para gerenciamento de entidades.
 * **Canvas API:** Renderização de alta performance (60 FPS), sistemas de partículas e detecção de colisão.
 * **Web Audio API:** Uso de `AudioContext` para sintetizar efeitos sonoros (osciladores e ganhos) via código.
-* **LocalStorage:** Persistência de dados para o sistema de Ranking Global.
+* **LocalStorage:** Persistência de dados para o sistema de Ranking local.
 
 ---
 
@@ -39,5 +39,9 @@ A dificuldade é calculada em tempo real (`gameSpeed`), aumentando a velocidade 
 Como o projeto é puramente Front-end, você não precisa instalar nada!
 
 1. Clone o repositório:
+
    ```bash
-   git clone [https://github.com/SEU_USUARIO/zenith-striker.git](https://github.com/SEU_USUARIO/zenith-striker.git)
+   git clone https://github.com/flavioalvesfks/zenith-striker.git
+   ```
+
+2. Abra o arquivo `index.html` no navegador ou utilize uma extensão como Live Server.
