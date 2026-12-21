@@ -41,29 +41,35 @@
             
             <div id="ui-overlay">
                 
+                <div id="profile-screen" class="screen hidden">
+                    <h2>IDENTIFIQUE-SE, PILOTO</h2>
+                    <p>Escolha seu nickname para entrar no Ranking Universal.</p>
+                    <input type="text" id="player-nickname" maxlength="12" autocomplete="nickname"
+                        placeholder="SEU NICKNAME" aria-label="Nickname do jogador">
+                    <p class="profile-note">Até 12 caracteres. Sem cadastro ou senha.</p>
+                    <p id="profile-status" class="profile-status"></p>
+                    <button onclick="saveNickname()">CONFIRMAR</button>
+                </div>
+
                 <div id="start-screen" class="screen">
                     <h1>ZENITH STRIKER</h1>
+                    <div class="player-bar">
+                        <span id="current-player">PILOTO</span>
+                        <button class="btn-alt btn-small" onclick="editNickname()">ALTERAR</button>
+                    </div>
                     <div class="menu-buttons">
                         <button onclick="startGame()">INICIAR COMBATE</button>
-                        
                         <div style="display: flex; gap: 10px; width: 100%;">
                             <button class="btn-alt" style="flex: 1;" onclick="toggleRanking(true)"><i class="fas fa-trophy"></i> RANKING</button>
-                            <button class="btn-alt" style="flex: 1;" onclick="toggleModal(true)">INSTRUÇÕES _></button>
+                            <button class="btn-alt" style="flex: 1;" onclick="toggleModal(true)">INSTRUÇÕES _&gt;</button>
                         </div>
                     </div>
                 </div>
 
                 <div id="game-over-screen" class="screen hidden">
                     <div class="game-over-text">GAME OVER</div>
-                    
                     <p id="final-stats" style="margin: 20px 0; font-size: 1.2rem; color: #fff;"></p>
-                    
-                    <div id="new-record-form" class="hidden" style="margin: 15px 0;">
-                        <p style="color: #ffe229; font-weight: bold; margin-bottom: 10px;">NOVO RECORDE ALCANÇADO!</p>
-                        <input type="text" id="player-initials" maxlength="3" placeholder="___" oninput="this.value = this.value.toUpperCase()">
-                        <button onclick="saveHighScore()" style="padding: 10px 20px; font-size: 1rem;">SALVAR</button>
-                    </div>
-                    
+                    <p id="record-status" class="record-status">REGISTRANDO RESULTADO...</p>
                     <button onclick="startGame()">REANIMAR NAVE</button>
                 </div>
             </div>
