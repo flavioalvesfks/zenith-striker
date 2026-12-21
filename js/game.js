@@ -166,7 +166,7 @@ class Enemy {
 }
 
 // --- ENGINE PRINCIPAL ---
-let topScores = JSON.parse(localStorage.getItem('zenithScores')) || [];
+// Ranking local carregado no módulo de identidade, abaixo.
 
 class Game {
     constructor() {
