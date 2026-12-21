@@ -1,3 +1,4 @@
+# Temporary one-time optimization workflow; it removes itself after a successful run.
 name: Further optimize Zenith player artwork
 
 on:
