@@ -175,6 +175,7 @@ class Game {
         this.sound = new SoundGenerator();
         this.keys = {};
         this.isPaused = false;
+        this.isRunning = false;
         this.isMusicOn = true;
         this.alertTimer = 0;
         this.initEventListeners();
@@ -183,6 +184,7 @@ class Game {
 
     initEventListeners() {
         window.addEventListener('keydown', e => {
+            if (!this.isRunning || /^(INPUT|TEXTAREA|BUTTON)$/.test(e.target?.tagName || '') || e.repeat && e.code === 'Enter') return;
             this.keys[e.key.toLowerCase()] = true;
             if (this.isPaused && e.code === 'KeyM' && !this.isGameOver) this.toggleMusic();
             if (e.code === 'Enter' && !this.isGameOver) this.handlePause();
@@ -370,6 +372,8 @@ class Game {
     }
 
     gameOver() {
+        if (this.isGameOver) return;
+        this.isRunning = false;
         this.player.dead = true; this.isGameOver = true;
         this.canvas.style.cursor = 'default'; this.shake = 55;
         AUDIO.bg.pause(); AUDIO.bg.currentTime = 0; AUDIO.gameOver.play();
@@ -385,22 +389,37 @@ const ZENITH_API_URL = "https://cmzhwhrawwdepbenhbyt.supabase.co/functions/v1/ze
 const ZENITH_API_KEY = "sb_publishable_ygzDpiijBV1SkV3M1nBmtg_WLFcuGvD";
 const PLAYER_STORAGE_KEY = "zenithPlayer";
 const PENDING_STORAGE_KEY = "zenithPendingScores";
+const LOCAL_SCORES_KEY = "zenithV2Scores";
 
 let playerProfile = JSON.parse(localStorage.getItem(PLAYER_STORAGE_KEY) || "null");
-let topScores = JSON.parse(localStorage.getItem("zenithScores") || "[]")
+let topScores = JSON.parse(localStorage.getItem(LOCAL_SCORES_KEY) || localStorage.getItem("zenithScores") || "[]")
     .map(s => ({ ...s, nickname: s.nickname || s.initials || "PILOT" }));
 let pendingScores = JSON.parse(localStorage.getItem(PENDING_STORAGE_KEY) || "[]");
 let isSyncingScores = false;
+let registrationPromise = null;
+let syncRetryTimer = null;
+let rankingRequest = 0;
+let savingNickname = false;
 
 async function zenithApi(payload) {
-    const response = await fetch(ZENITH_API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "apikey": ZENITH_API_KEY },
-        body: JSON.stringify(payload)
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || "Falha na comunicação com o ranking.");
-    return data;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+        const response = await fetch(ZENITH_API_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "apikey": ZENITH_API_KEY },
+            body: JSON.stringify(payload), signal: controller.signal
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+            const error = new Error(data.error || "Falha na comunicação com o ranking.");
+            error.status = response.status;
+            throw error;
+        }
+        return data;
+    } finally {
+        clearTimeout(timeout);
+    }
 }
 
 function savePlayerProfile() {
@@ -419,11 +438,16 @@ function normalizeLocalNickname(value) {
 }
 
 async function ensurePlayerRegistered() {
+    if (!registrationPromise) registrationPromise = registerOrUpdatePlayer().finally(() => { registrationPromise = null; });
+    return registrationPromise;
+}
+
+async function registerOrUpdatePlayer() {
     if (!playerProfile?.nickname) throw new Error("Escolha um nickname antes de jogar.");
     if (!playerProfile.player_id || !playerProfile.player_secret) {
         const registered = await zenithApi({ action: "register", nickname: playerProfile.nickname });
         playerProfile = {
-            nickname: registered.nickname, server_nickname: registered.nickname,
+            nickname: playerProfile.nickname, server_nickname: registered.nickname,
             player_id: registered.player_id, player_secret: registered.player_secret
         };
         savePlayerProfile();
@@ -440,6 +464,7 @@ async function ensurePlayerRegistered() {
 }
 
 async function saveNickname() {
+    if (savingNickname) return;
     const input = document.getElementById("player-nickname");
     const status = document.getElementById("profile-status");
     const nickname = normalizeLocalNickname(input.value);
@@ -448,6 +473,7 @@ async function saveNickname() {
         input.focus();
         return;
     }
+    savingNickname = true;
     playerProfile = { ...(playerProfile || {}), nickname };
     savePlayerProfile();
     updateProfileLabel();
@@ -462,6 +488,8 @@ async function saveNickname() {
     }
     document.getElementById("profile-screen").classList.add("hidden");
     document.getElementById("start-screen").classList.remove("hidden");
+    savingNickname = false;
+    syncPendingScores();
 }
 
 function editNickname() {
@@ -472,10 +500,11 @@ function editNickname() {
     document.getElementById("player-nickname").focus();
 }
 
-function renderRanking(scores) {
+function renderRanking(scores, universal = false) {
     const list = document.getElementById("ranking-list");
     if (!list) return;
     list.replaceChildren();
+    document.getElementById("ranking-source").textContent = universal ? "RANKING UNIVERSAL" : "RECORDES LOCAIS • Ranking universal indisponível";
     if (!scores.length) {
         const empty = document.createElement("p");
         empty.textContent = "Nenhum recorde registrado ainda. Seja o primeiro Striker!";
@@ -496,7 +525,7 @@ function renderRanking(scores) {
         list.appendChild(row);
     });
     const champBox = document.getElementById("champion-display");
-    if (champBox && scores.length) {
+    if (champBox && scores.length && universal) {
         champBox.classList.remove("hidden");
         document.getElementById("champ-name").textContent = scores[0].nickname || scores[0].initials || "PILOT";
         document.getElementById("champ-kills").textContent = scores[0].kills;
@@ -507,23 +536,23 @@ function renderRanking(scores) {
 function updateRankingUI() {
     topScores.sort((a, b) => Number(b.kills) - Number(a.kills) || Number(b.distance) - Number(a.distance));
     topScores = topScores.slice(0, 10);
-    localStorage.setItem("zenithScores", JSON.stringify(topScores));
-    renderRanking(topScores);
+    localStorage.setItem(LOCAL_SCORES_KEY, JSON.stringify(topScores));
 }
 
 async function refreshUniversalRanking() {
+    const request = ++rankingRequest;
     try {
         const result = await zenithApi({ action: "leaderboard" });
-        const scores = result.leaderboard || [];
-        if (scores.length) renderRanking(scores);
-        else updateRankingUI();
+        if (!Array.isArray(result.leaderboard)) throw new Error("Resposta inválida.");
+        if (request === rankingRequest) renderRanking(result.leaderboard, true);
     } catch (_) {
-        updateRankingUI();
+        if (request === rankingRequest) renderRanking(topScores, false);
     }
 }
 
 async function syncPendingScores() {
     if (isSyncingScores || !navigator.onLine || !playerProfile?.nickname) return;
+    clearTimeout(syncRetryTimer);
     isSyncingScores = true;
     try {
         const player = await ensurePlayerRegistered();
@@ -541,11 +570,14 @@ async function syncPendingScores() {
         if (status && !document.getElementById("game-over-screen").classList.contains("hidden")) {
             status.textContent = "RESULTADO SINCRONIZADO COM O RANKING UNIVERSAL.";
         }
-        if (!document.getElementById("modal-ranking").classList.contains("hidden")) refreshUniversalRanking();
-    } catch (_) {
+        refreshUniversalRanking();
+    } catch (error) {
         const status = document.getElementById("record-status");
         if (status && !document.getElementById("game-over-screen").classList.contains("hidden")) {
             status.textContent = "PARTIDA GUARDADA LOCALMENTE. A SINCRONIZAÇÃO SERÁ TENTADA DEPOIS.";
+        }
+        if (pendingScores.length && navigator.onLine && (!error.status || error.status === 429 || error.status >= 500)) {
+            syncRetryTimer = setTimeout(syncPendingScores, error.status === 429 ? 3500 : 30000);
         }
     } finally {
         isSyncingScores = false;
@@ -577,7 +609,8 @@ function toggleModal(show) {
 function toggleRanking(show) {
     document.getElementById("modal-ranking").classList.toggle("hidden", !show);
     if (show) {
-        updateRankingUI();
+        document.getElementById("ranking-source").textContent = "CARREGANDO RANKING UNIVERSAL...";
+        document.getElementById("ranking-list").replaceChildren();
         refreshUniversalRanking();
     }
 }
@@ -592,10 +625,14 @@ function showGameOverScreen(game) {
 }
 
 function startGame() {
+    if (gameInstance.isRunning || !playerProfile?.nickname) return;
     ["start-screen", "game-over-screen"].forEach(id => document.getElementById(id).classList.add("hidden"));
     document.getElementById("gameCanvas").style.cursor = "none";
     if (gameInstance.isMusicOn) AUDIO.bg.play();
     gameInstance.reset();
+    gameInstance.isRunning = true;
+    gameInstance.isPaused = false;
+    gameInstance.keys = {};
     gameInstance.runRecorded = false;
     gameInstance.update();
 }
@@ -616,3 +653,4 @@ function initializePlayerProfile() {
 window.addEventListener("online", syncPendingScores);
 updateRankingUI();
 initializePlayerProfile();
+refreshUniversalRanking();
