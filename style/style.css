@@ -180,3 +180,24 @@ h1 { color: #f00; text-shadow: 3px 3px #800; font-size: 2.5rem; margin: 0; }
 }
 
 .rank-row span { flex: 1; }
+
+/* --- PERFIL E RANKING UNIVERSAL --- */
+.player-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; margin-top: 18px; padding: 10px;
+    border: 1px solid rgba(255, 226, 41, 0.55);
+    color: #ffe229; font-size: 0.9rem;
+}
+.btn-small { padding: 7px 10px; font-size: 0.7rem; }
+#profile-screen { width: 390px; max-width: calc(100% - 32px); padding: 28px; }
+#profile-screen h2 { color: #ffe229; font-size: 1.35rem; }
+#profile-screen p { line-height: 1.5; }
+#player-nickname {
+    box-sizing: border-box; width: 100%; margin: 12px 0 4px; padding: 12px;
+    border: 2px solid #fb8319; background: #050510; color: #ffe229;
+    font: bold 1.15rem 'Courier New', monospace; text-align: center;
+    text-transform: none; outline: none;
+}
+.profile-note, .profile-status, .record-status { color: #bbb; font-size: 0.78rem; }
+.profile-status, .record-status { min-height: 1.3em; color: #ffe229; }
+.record-status { max-width: 390px; line-height: 1.5; }
