@@ -1,6 +1,6 @@
 /**
  * ZENITH STRIKER - Core Engine
- * Versão Final Otimizada - Developed by Flávio Alves FK's
+ * V2.1 — Controles touch, layout responsivo e simulação a 60 Hz
  */
 
 // --- CONFIGURAÇÕES ---
@@ -46,12 +46,17 @@ class SoundGenerator {
     constructor() { this.ctx = null; }
 
     init() {
-        if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (this.ctx) return;
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) {
+            try { this.ctx = new AudioContextClass(); } catch (_) {}
+        }
     }
 
     play(type) {
         this.init();
-        if (this.ctx.state === 'suspended') this.ctx.resume();
+        if (!this.ctx) return;
+        if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
         
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
@@ -93,11 +98,14 @@ class Player {
         this.particles = [];
     }
 
-    update(keys, dt) {
+    update(keys, dt, touch = { x: 0, y: 0 }) {
         if (this.dead) return;
         let mx = (keys['a'] || keys['arrowleft'] ? -1 : 0) + (keys['d'] || keys['arrowright'] ? 1 : 0);
         let my = (keys['w'] || keys['arrowup'] ? -1 : 0) + (keys['s'] || keys['arrowdown'] ? 1 : 0);
-        if (mx !== 0 && my !== 0) { mx *= 0.707; my *= 0.707; }
+        // Teclado tem prioridade se estiver em uso. As duas fontes nunca se somam.
+        if (!mx && !my) { mx = touch.x; my = touch.y; }
+        const magnitude = Math.hypot(mx, my);
+        if (magnitude > 1) { mx /= magnitude; my /= magnitude; }
 
         this.x = Math.max(0, Math.min(CONFIG.WIDTH - this.w, this.x + mx * this.speed));
         this.y = Math.max(0, Math.min(CONFIG.HEIGHT - CONFIG.SAFE_AREA - this.h, this.y + my * this.speed));
@@ -178,35 +186,100 @@ class Game {
         this.isRunning = false;
         this.isMusicOn = true;
         this.alertTimer = 0;
+        this.rafId = null;
+        this.lastTime = null;
+        this.accumulator = 0;
+        this.gameOverTimer = null;
+        this.touch = new TouchControls(
+            document.getElementById('virtual-joystick'),
+            document.getElementById('joystick-knob'),
+            document.getElementById('fire-button'),
+            () => this.isRunning && !this.isPaused && !this.isGameOver
+        );
         this.initEventListeners();
         this.reset();
     }
 
     initEventListeners() {
+        const movementKeys = ['a','d','w','s','arrowleft','arrowright','arrowup','arrowdown',' '];
         window.addEventListener('keydown', e => {
-            if (!this.isRunning || /^(INPUT|TEXTAREA|BUTTON)$/.test(e.target?.tagName || '') || e.repeat && e.code === 'Enter') return;
-            this.keys[e.key.toLowerCase()] = true;
-            if (this.isPaused && e.code === 'KeyM' && !this.isGameOver) this.toggleMusic();
-            if (e.code === 'Enter' && !this.isGameOver) this.handlePause();
+            if (!this.isRunning || /^(INPUT|TEXTAREA|BUTTON|SELECT)$/.test(e.target?.tagName || '')) return;
+            const key = e.key.toLowerCase();
+            if (movementKeys.includes(key)) {
+                e.preventDefault();
+                if (!this.isPaused) this.keys[key] = true;
+            }
+            if (e.repeat) return;
+            if (e.code === 'Enter') { e.preventDefault(); this.handlePause(); }
+            if (e.code === 'KeyM') this.toggleMusic();
         });
-        window.addEventListener('keyup', e => this.keys[e.key.toLowerCase()] = false);
+        window.addEventListener('keyup', e => { this.keys[e.key.toLowerCase()] = false; });
+        const interrupt = () => {
+            this.clearInputs();
+            if (this.isRunning && !this.isPaused) this.handlePause();
+        };
+        window.addEventListener('blur', interrupt);
+        document.addEventListener('visibilitychange', () => { if (document.hidden) interrupt(); });
     }
 
+    clearInputs() {
+        this.keys = {};
+        this.touch.reset();
+    }
+    stopLoop() {
+        if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+        this.lastTime = null;
+        this.accumulator = 0;
+    }
+    startLoop() {
+        if (this.rafId !== null || !this.isRunning || this.isPaused || this.isGameOver) return;
+        this.rafId = requestAnimationFrame(time => this.frame(time));
+    }
+    frame(time) {
+        this.rafId = null;
+        if (!this.isRunning || this.isPaused || this.isGameOver) return;
+        const step = 1000 / CONFIG.FPS;
+        // Mantém a jogabilidade de 60 FPS em monitores de 30, 60, 90, 120 Hz etc.
+        // Limita a recuperação após travamentos; partidas em segundo plano são pausadas.
+        const elapsed = this.lastTime === null ? 0 : Math.min(Math.max(time - this.lastTime, 0), 100);
+        this.lastTime = time;
+        this.accumulator += elapsed;
+        while (this.accumulator + .00001 >= step && !this.isGameOver) {
+            this.accumulator -= step;
+            this.update();
+        }
+        this.draw();
+        this.startLoop();
+    }
+    playBackground() {
+        if (this.isMusicOn) AUDIO.bg.play().catch(() => {});
+    }
     handlePause() {
+        if (!this.isRunning || this.isGameOver) return;
         this.isPaused = !this.isPaused;
+        this.clearInputs();
+        this.stopLoop();
         if (this.isPaused) {
             AUDIO.bg.pause();
             this.canvas.style.cursor = 'default';
+            this.draw();
         } else {
-            if (this.isMusicOn) AUDIO.bg.play();
+            this.playBackground();
             this.canvas.style.cursor = 'none';
-            requestAnimationFrame(() => this.update());
+            this.canvas.focus({preventScroll:true});
+            this.startLoop();
         }
+        updateGameControls();
     }
 
     toggleMusic() {
-        this.sound.play('powerup');
         this.isMusicOn = !this.isMusicOn;
+        if (this.isMusicOn && this.isRunning && !this.isPaused) this.playBackground();
+        else AUDIO.bg.pause();
+        updateGameControls();
+        if (this.isPaused) this.draw();
+        else if (this.isRunning) this.canvas.focus({preventScroll:true});
     }
 
     reset() {
@@ -245,7 +318,7 @@ class Game {
         });
         if (this.player.invulnerable <= 0 && !this.player.dead) {
             [...this.enemies, ...this.obstacles, ...this.enemyBullets].forEach(obj => {
-                if (obj.active && hit(this.player, obj)) {
+                if (!this.player.dead && obj.active && hit(this.player, obj)) {
                     obj.active = false;
                     if (this.player.shieldTime <= 0) {
                         this.player.lives--;
@@ -255,7 +328,7 @@ class Game {
             });
         }
         this.powerups.forEach(p => {
-            if (p.active && hit(this.player, p)) {
+            if (!this.player.dead && p.active && hit(this.player, p)) {
                 p.active = false; this.sound.play('powerup');
                 if (p.type === 'shot3') this.player.tripleShot = 10;
                 if (p.type === 'shield') this.player.shieldTime = 12;
@@ -266,12 +339,12 @@ class Game {
     }
 
     update() {
-        if (this.isGameOver || this.isPaused) { this.draw(); return; }
-        const dt = 1/60;
+        if (this.isGameOver || this.isPaused || !this.isRunning) return;
+        const dt = 1 / CONFIG.FPS;
         this.distance += dt * 60 * this.gameSpeed;
         if (this.gameSpeed < CONFIG.MAX_SPEED) this.gameSpeed += 0.0006;
         if (this.shake > 0) this.shake *= 0.92;
-        this.player.update(this.keys, dt);
+        this.player.update(this.keys, dt, this.touch);
 
         // AJUSTE: Bip Alert (Tensão com 1 Vida)
         if (this.player.lives === 1) {
@@ -297,13 +370,12 @@ class Game {
         this.obstacles = this.obstacles.filter(o => o.active);
         this.powerups = this.powerups.filter(p => p.active && p.y < CONFIG.HEIGHT + 20);
         this.enemyBullets = this.enemyBullets.filter(b => b.active && b.y < CONFIG.HEIGHT + 20);
-        this.draw();
-        requestAnimationFrame(() => this.update());
+        this.updateStars();
     }
 
     handleShooting(dt) {
         this.shootTimer -= dt;
-        if (this.keys[' '] && this.shootTimer <= 0) {
+        if ((this.keys[' '] || this.touch.firing) && this.shootTimer <= 0) {
             this.sound.play('shoot');
             const cx = this.player.x + this.player.w / 2 - 2;
             this.bullets.push({ x: cx, y: this.player.y, w: 4, h: 12, vx: 0, vy: -14, active: true });
@@ -337,15 +409,17 @@ class Game {
         if (this.isPaused) this.drawPauseScreen(ctx);
     }
 
-    drawStars(ctx) {
-        ctx.fillStyle = this.slowEffectTimer > 0 ? '#0ff' : '#fff';
+    updateStars() {
         [this.starsBg, this.starsFg].forEach((layer, i) => {
             layer.forEach(s => {
-                ctx.fillRect(s.x, s.y, s.s, s.s);
                 s.y += s.s * this.gameSpeed * (i + 1);
                 if (s.y > CONFIG.HEIGHT) { s.y = 0; s.x = Math.random() * CONFIG.WIDTH; }
             });
         });
+    }
+    drawStars(ctx) {
+        ctx.fillStyle = this.slowEffectTimer > 0 ? '#0ff' : '#fff';
+        [this.starsBg, this.starsFg].forEach(layer => layer.forEach(s => ctx.fillRect(s.x, s.y, s.s, s.s)));
     }
 
     drawHUD(ctx) {
@@ -365,8 +439,9 @@ class Game {
         ctx.fillStyle = '#ff0'; ctx.textAlign = 'center';
         const cy = CONFIG.HEIGHT / 2;
         ctx.font = 'bold 35px Courier New'; ctx.fillText('GAME PAUSED', CONFIG.WIDTH / 2, cy - 40);
-        ctx.font = '16px Courier New'; ctx.fillText('PRESS ENTER TO RESUME', CONFIG.WIDTH / 2, cy);
-        ctx.fillStyle = '#fff'; ctx.fillText('PRESS M TO TOGGLE MUSIC', CONFIG.WIDTH / 2, cy + 40);
+        const touchDevice = document.body.classList.contains('touch-device');
+        ctx.font = '16px Courier New'; ctx.fillText(touchDevice ? 'TOQUE EM CONTINUAR' : 'PRESS ENTER TO RESUME', CONFIG.WIDTH / 2, cy);
+        ctx.fillStyle = '#fff'; ctx.fillText(touchDevice ? 'USE O BOTÃO SOM PARA ALTERNAR' : 'PRESS M TO TOGGLE MUSIC', CONFIG.WIDTH / 2, cy + 40);
         const k7 = this.isMusicOn ? assets.images['cassette-on'] : assets.images['cassette-off'];
         if (Math.floor(Date.now() / 500) % 2 === 0) ctx.drawImage(k7, CONFIG.WIDTH / 2 - 20, cy + 60, 40, 40);
     }
@@ -374,15 +449,54 @@ class Game {
     gameOver() {
         if (this.isGameOver) return;
         this.isRunning = false;
+        this.clearInputs();
+        this.stopLoop();
         this.player.dead = true; this.isGameOver = true;
         this.canvas.style.cursor = 'default'; this.shake = 55;
-        AUDIO.bg.pause(); AUDIO.bg.currentTime = 0; AUDIO.gameOver.play();
-        setTimeout(() => showGameOverScreen(this), 1500);
+        AUDIO.bg.pause(); AUDIO.bg.currentTime = 0;
+        AUDIO.gameOver.play().catch(() => {});
+        updateGameControls();
+        this.gameOverTimer = setTimeout(() => {
+            this.gameOverTimer = null;
+            showGameOverScreen(this);
+        }, 1500);
     }
 }
 
 // --- FUNÇÕES GLOBAIS ---
 let gameInstance = new Game();
+
+const narrowLayout = window.matchMedia('(max-width: 1099px)');
+const coarsePointer = window.matchMedia('(any-pointer: coarse)');
+function refreshLayout() {
+    const touchDevice = navigator.maxTouchPoints > 0 || coarsePointer.matches;
+    document.body.classList.toggle('touch-device', touchDevice);
+    document.body.classList.toggle('responsive-layout', touchDevice || narrowLayout.matches);
+    gameInstance.clearInputs();
+}
+for (const media of [narrowLayout, coarsePointer]) {
+    if (media.addEventListener) media.addEventListener('change', refreshLayout);
+    else if (media.addListener) media.addListener(refreshLayout);
+}
+window.addEventListener('orientationchange', () => gameInstance.clearInputs());
+refreshLayout();
+
+function updateGameControls() {
+    const paused = gameInstance.isPaused;
+    document.body.classList.toggle('is-paused', paused);
+    const pauseButton = document.getElementById('pause-button');
+    const musicButton = document.getElementById('music-button');
+    const fireButton = document.getElementById('fire-button');
+    pauseButton.textContent = paused ? '▶ CONTINUAR' : 'Ⅱ PAUSA';
+    pauseButton.setAttribute('aria-pressed', String(paused));
+    pauseButton.disabled = !gameInstance.isRunning;
+    fireButton.disabled = !gameInstance.isRunning || paused;
+    musicButton.textContent = gameInstance.isMusicOn ? '♪ SOM' : '♪ MUDO';
+    musicButton.setAttribute('aria-pressed', String(gameInstance.isMusicOn));
+    document.getElementById('combat-status').textContent = gameInstance.isGameOver ? 'GAME OVER' : paused ? 'PAUSADO' : 'EM COMBATE';
+}
+function togglePause() { gameInstance.handlePause(); }
+function toggleMusic() { gameInstance.toggleMusic(); }
 
 // --- API E IDENTIDADE ANÔNIMA ---
 const ZENITH_API_URL = "https://cmzhwhrawwdepbenhbyt.supabase.co/functions/v1/zenith-api";
@@ -428,7 +542,9 @@ function savePlayerProfile() {
 
 function updateProfileLabel() {
     const label = document.getElementById("current-player");
-    if (label) label.textContent = playerProfile?.nickname ? "PILOTO: " + playerProfile.nickname : "PILOTO NÃO IDENTIFICADO";
+    const value = playerProfile?.nickname ? "PILOTO: " + playerProfile.nickname : "PILOTO NÃO IDENTIFICADO";
+    if (label) label.textContent = value;
+    document.getElementById('active-player').textContent = value;
 }
 
 function normalizeLocalNickname(value) {
@@ -474,6 +590,7 @@ async function saveNickname() {
         return;
     }
     savingNickname = true;
+    document.getElementById("confirm-nickname").disabled = true;
     playerProfile = { ...(playerProfile || {}), nickname };
     savePlayerProfile();
     updateProfileLabel();
@@ -489,6 +606,7 @@ async function saveNickname() {
     document.getElementById("profile-screen").classList.add("hidden");
     document.getElementById("start-screen").classList.remove("hidden");
     savingNickname = false;
+    document.getElementById("confirm-nickname").disabled = false;
     syncPendingScores();
 }
 
@@ -505,6 +623,9 @@ function renderRanking(scores, universal = false) {
     if (!list) return;
     list.replaceChildren();
     document.getElementById("ranking-source").textContent = universal ? "RANKING UNIVERSAL" : "RECORDES LOCAIS • Ranking universal indisponível";
+    const indicator = document.getElementById('ranking-indicator');
+    indicator.textContent = universal ? 'RANKING UNIVERSAL' : 'RANKING INDISPONÍVEL';
+    indicator.classList.toggle('online', universal);
     if (!scores.length) {
         const empty = document.createElement("p");
         empty.textContent = "Nenhum recorde registrado ainda. Seja o primeiro Striker!";
@@ -529,7 +650,7 @@ function renderRanking(scores, universal = false) {
         champBox.classList.remove("hidden");
         document.getElementById("champ-name").textContent = scores[0].nickname || scores[0].initials || "PILOT";
         document.getElementById("champ-kills").textContent = scores[0].kills;
-        document.getElementById("champ-dist").textContent = Math.floor(Number(scores[0].distance)) + "K";
+        document.getElementById("champ-dist").textContent = Math.floor(Number(scores[0].distance)).toLocaleString("pt-BR") + " KM";
     } else if (champBox) champBox.classList.add("hidden");
 }
 
@@ -584,11 +705,19 @@ async function syncPendingScores() {
     }
 }
 
+function newRunId() {
+    if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+    return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+}
 function recordRun(game) {
     if (game.runRecorded) return;
     game.runRecorded = true;
     const run = {
-        run_id: crypto.randomUUID(), nickname: playerProfile?.nickname || "PILOT",
+        run_id: newRunId(), nickname: playerProfile?.nickname || "PILOT",
         kills: game.kills, distance: Number(game.distance.toFixed(2)),
         created_at: new Date().toISOString()
     };
@@ -598,43 +727,94 @@ function recordRun(game) {
     pendingScores = pendingScores.slice(-100);
     localStorage.setItem(PENDING_STORAGE_KEY, JSON.stringify(pendingScores));
     const status = document.getElementById("record-status");
-    if (status) status.textContent = "RESULTADO REGISTRADO NESTE DISPOSITIVO. SINCRONIZANDO...";
+    if (status) status.textContent = navigator.onLine ? "RESULTADO REGISTRADO NESTE DISPOSITIVO. SINCRONIZANDO..." : "PARTIDA GUARDADA LOCALMENTE. ENVIO QUANDO HOUVER CONEXÃO.";
     syncPendingScores();
 }
 
-function toggleModal(show) {
-    document.getElementById("modal-instructions").classList.toggle("hidden", !show);
+let modalOpener = null;
+function setModal(id, show) {
+    const modal = document.getElementById(id);
+    if (show) modalOpener = document.activeElement;
+    modal.classList.toggle('hidden', !show);
+    if (show) modal.querySelector('.close-modal').focus();
+    else if (modalOpener && modalOpener.focus) { modalOpener.focus(); modalOpener = null; }
 }
-
+function toggleModal(show) {
+    setModal('modal-instructions', show);
+}
 function toggleRanking(show) {
-    document.getElementById("modal-ranking").classList.toggle("hidden", !show);
+    setModal('modal-ranking', show);
     if (show) {
         document.getElementById("ranking-source").textContent = "CARREGANDO RANKING UNIVERSAL...";
         document.getElementById("ranking-list").replaceChildren();
         refreshUniversalRanking();
     }
 }
-
+for (const id of ['modal-instructions','modal-ranking']) {
+    const modal = document.getElementById(id);
+    const close = () => id === 'modal-ranking' ? toggleRanking(false) : toggleModal(false);
+    modal.addEventListener('click', e => { if (e.target === modal) close(); });
+    modal.addEventListener('keydown', e => {
+        if (e.key === 'Escape') { e.preventDefault(); close(); }
+        if (e.key === 'Tab') {
+            const controls = [...modal.querySelectorAll('button:not([disabled]), input:not([disabled]), a[href]')];
+            if (!controls.length) return;
+            const first = controls[0], last = controls[controls.length - 1];
+            if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+            else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        }
+    });
+}
 function showGameOverScreen(game) {
     const screen = document.getElementById("game-over-screen");
     if (!screen) return;
+    document.body.dataset.view = 'gameover';
     screen.classList.remove("hidden");
-    document.getElementById("final-stats").innerText =
+    document.getElementById("final-stats").textContent =
         "DISTÂNCIA: " + Math.floor(game.distance) + " Km | ABATES: " + game.kills;
     recordRun(game);
+    updateGameControls();
 }
-
 function startGame() {
     if (gameInstance.isRunning || !playerProfile?.nickname) return;
-    ["start-screen", "game-over-screen"].forEach(id => document.getElementById(id).classList.add("hidden"));
-    document.getElementById("gameCanvas").style.cursor = "none";
-    if (gameInstance.isMusicOn) AUDIO.bg.play();
+    clearTimeout(gameInstance.gameOverTimer);
+    gameInstance.gameOverTimer = null;
+    gameInstance.stopLoop();
     gameInstance.reset();
     gameInstance.isRunning = true;
     gameInstance.isPaused = false;
-    gameInstance.keys = {};
+    gameInstance.clearInputs();
     gameInstance.runRecorded = false;
-    gameInstance.update();
+    ["profile-screen", "start-screen", "game-over-screen"].forEach(id => document.getElementById(id).classList.add("hidden"));
+    document.body.dataset.view = 'playing';
+    window.scrollTo(0, 0);
+    gameInstance.canvas.style.cursor = 'none';
+    gameInstance.canvas.focus({preventScroll:true});
+    gameInstance.sound.init();
+    if (gameInstance.sound.ctx?.state === 'suspended') gameInstance.sound.ctx.resume().catch(() => {});
+    gameInstance.playBackground();
+    updateGameControls();
+    gameInstance.startLoop();
+}
+function returnToMenu() {
+    if (gameInstance.isRunning && !window.confirm('Abandonar esta partida? O resultado atual não será enviado.')) return;
+    // Se a animação de derrota ainda não terminou, preserva o resultado final.
+    if (gameInstance.isGameOver && !gameInstance.runRecorded) recordRun(gameInstance);
+    clearTimeout(gameInstance.gameOverTimer);
+    gameInstance.gameOverTimer = null;
+    gameInstance.stopLoop();
+    gameInstance.clearInputs();
+    gameInstance.isRunning = false;
+    gameInstance.isPaused = false;
+    gameInstance.reset();
+    AUDIO.bg.pause(); AUDIO.bg.currentTime = 0;
+    document.body.dataset.view = 'menu';
+    gameInstance.canvas.style.cursor = 'default';
+    document.getElementById('game-over-screen').classList.add('hidden');
+    initializePlayerProfile();
+    updateGameControls();
+    refreshUniversalRanking();
+    window.scrollTo(0,0);
 }
 
 function initializePlayerProfile() {
@@ -650,7 +830,12 @@ function initializePlayerProfile() {
     }
 }
 
+document.getElementById('profile-form').addEventListener('submit', e => {
+    e.preventDefault();
+    saveNickname();
+});
 window.addEventListener("online", syncPendingScores);
 updateRankingUI();
 initializePlayerProfile();
+updateGameControls();
 refreshUniversalRanking();
