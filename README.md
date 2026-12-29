@@ -9,7 +9,8 @@
 * **JavaScript (ES6+):** Arquitetura baseada em Classes (POO) para gerenciamento de entidades.
 * **Canvas API:** Renderização de alta performance (60 FPS), sistemas de partículas e detecção de colisão.
 * **Web Audio API:** Uso de `AudioContext` para sintetizar efeitos sonoros (osciladores e ganhos) via código.
-* **LocalStorage:** Persistência de dados para o sistema de Ranking local.
+* **LocalStorage:** Identidade anônima, recordes locais e fila de partidas pendentes.
+* **Supabase:** Banco de dados PostgreSQL e Edge Function para o Ranking Universal.
 
 ---
 
@@ -28,7 +29,7 @@ A dificuldade é calculada em tempo real (`gameSpeed`), aumentando a velocidade 
 
 ## 🎮 Funcionalidades
 * **Power-ups:** Escudo de energia, Tiro Triplo, Vida Extra e Câmera Lenta (*Slower*).
-* **Sistema de Recordes:** Ranking local que armazena as 10 melhores pontuações (Abates + Distância).
+* **Sistema de Recordes:** Ranking Universal com os 10 melhores jogadores: um melhor resultado por piloto, ordenado por abates, distância e data do recorde. Nickname de até 12 caracteres, sem cadastro.
 * **Interface HUD:** Painel de status estilizado com ícones de fitas cassete e naves de vida.
 * **Pause & Mute:** Atalhos de teclado para pausar (`Enter`) e alternar música (`M`).
 
@@ -36,7 +37,7 @@ A dificuldade é calculada em tempo real (`gameSpeed`), aumentando a velocidade 
 
 ## 🚀 Como Executar o Projeto
 
-Como o projeto é puramente Front-end, você não precisa instalar nada!
+O jogo é executado no navegador, sem instalação. O Ranking Universal utiliza uma API hospedada no Supabase.
 
 1. Clone o repositório:
 
@@ -45,3 +46,14 @@ Como o projeto é puramente Front-end, você não precisa instalar nada!
    ```
 
 2. Abra o arquivo `index.html` no navegador ou utilize uma extensão como Live Server.
+
+
+## 🌍 Ranking Universal (V2)
+
+Jogue em [Zenith Striker](https://flavioalvesfks.github.io/zenith-striker/).
+
+- A identificação anônima fica armazenada no navegador. Limpar os dados do site ou trocar de navegador cria uma nova identidade.
+- Recordes antigos da V1 não são enviados ao ranking universal. Quando a conexão falha, partidas novas são guardadas localmente e tentam sincronizar mais tarde.
+- O frontend usa somente uma chave publicável; o acesso ao banco é intermediado por uma Edge Function.
+- As pontuações são declaradas pelo cliente e verificadas por limites básicos. Não há proteção completa contra trapaças.
+- A versão V1 permanece preservada na branch [`archive/v1-local-ranking`](https://github.com/flavioalvesfks/zenith-striker/tree/archive/v1-local-ranking).
