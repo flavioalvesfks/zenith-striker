@@ -2,135 +2,152 @@
 <html lang="pt-br">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0c0530">
     <title>Zenith Striker - Universal Ranking</title>
     <link rel="icon" type="image/png" href="assets/favicon.png">
     <link rel="stylesheet" href="style/style.css">
-
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 </head>
-<body>
-
-<div class="main-layout">
-    
-    <aside class="side-panel left-panel">
-        
-        <img src="img/logo.png" alt="Logo SpaceShip Game" class="side-logo">
-
-        <img src="img/player-art.png" alt="Player 1 Model" class="player-3d-art">
-
-        <div id="champion-display" class="hidden" style="text-align: center; margin-bottom: 20px; background: rgba(0,0,0,0.5); padding: 15px; border-radius: 8px; border: 1px solid #fb8319; width: 100%;">
-            <h3 style="color: #fb8319; font-size: 1rem; margin-bottom: 10px;"><i class="fas fa-crown"></i> SUPREME STRIKER</h3>
-            <div style="display: flex; justify-content: space-around; font-size: 0.9rem;">
-                <div><i class="fas fa-user" style="color:#ffe229;"></i><br><span id="champ-name" style="color:#ffe229; font-weight: bold; font-size: 1.2rem;">---</span></div>
-                <div><i class="fas fa-crosshairs" style="color:#fff;"></i><br><span id="champ-kills" style="color:#fff; font-weight: bold;">0</span></div>
-                <div><i class="fas fa-rocket" style="color:#fff;"></i><br><span id="champ-dist" style="color:#fff; font-weight: bold;">0</span></div>
-            </div>
-        </div>
-
-        <div class="challenge-box">
-            <p>Você consegue bater os recordes de abate e distância ou será apenas mais um destroço no vácuo do espaço?</p>
-        </div>
-    </aside>
-
-    <main class="game-center">
-        
-        <div id="game-container">
-            
-            <canvas id="gameCanvas" width="580" height="650"></canvas>
-            
-            <div id="ui-overlay">
-                
-                <div id="profile-screen" class="screen hidden">
-                    <h2>IDENTIFIQUE-SE, PILOTO</h2>
-                    <p>Escolha seu nickname para entrar no Ranking Universal.</p>
-                    <input type="text" id="player-nickname" maxlength="12" autocomplete="nickname"
-                        placeholder="SEU NICKNAME" aria-label="Nickname do jogador">
-                    <p class="profile-note">Até 12 caracteres. Sem cadastro ou senha.</p>
-                    <p id="profile-status" class="profile-status"></p>
-                    <button onclick="saveNickname()">CONFIRMAR</button>
+<body data-view="menu">
+    <div class="main-layout">
+        <aside class="side-panel left-panel">
+            <header class="site-header">
+                <img src="img/logo.png" alt="Zenith Striker" class="side-logo">
+                <div id="ranking-indicator" class="ranking-indicator" role="status">CONECTANDO AO RANKING...</div>
+                <nav class="game-actions" aria-label="Comandos da partida">
+                    <button type="button" id="menu-button" class="btn-alt" onclick="returnToMenu()">MENU</button>
+                    <button type="button" id="pause-button" class="btn-alt" aria-pressed="false" onclick="togglePause()">Ⅱ PAUSA</button>
+                    <button type="button" id="music-button" class="btn-alt" aria-pressed="true" onclick="toggleMusic()">♪ SOM</button>
+                </nav>
+            </header>
+            <div class="hero-art"><img src="img/player-art.png" alt="Nave Zenith Striker" class="player-3d-art"></div>
+            <section class="challenge-box">
+                <h1>Encare o vácuo.<br><span>Prove o seu valor.</span></h1>
+                <p>Você consegue bater os recordes de abate e distância ou será apenas mais um destroço no vácuo do espaço?</p>
+            </section>
+            <section id="champion-display" class="champion-display hidden" aria-label="Supreme Striker">
+                <h3>♛ SUPREME STRIKER <small>TOP 1 UNIVERSAL</small></h3>
+                <div class="champ-stats">
+                    <div><small>PILOTO</small><span id="champ-name">---</span></div>
+                    <div><small>ABATES</small><span id="champ-kills">0</span></div>
+                    <div><small>DISTÂNCIA</small><span id="champ-dist">0</span></div>
                 </div>
+            </section>
+        </aside>
 
-                <div id="start-screen" class="screen">
-                    <h1>ZENITH STRIKER</h1>
-                    <div class="player-bar">
-                        <span id="current-player">PILOTO</span>
-                        <button class="btn-alt btn-small" onclick="editNickname()">ALTERAR</button>
-                    </div>
-                    <div class="menu-buttons">
-                        <button onclick="startGame()">INICIAR COMBATE</button>
-                        <div style="display: flex; gap: 10px; width: 100%;">
-                            <button class="btn-alt" style="flex: 1;" onclick="toggleRanking(true)"><i class="fas fa-trophy"></i> RANKING</button>
-                            <button class="btn-alt" style="flex: 1;" onclick="toggleModal(true)">INSTRUÇÕES _&gt;</button>
+        <div class="active-pilot">
+            <span id="active-player">PILOTO</span><span id="combat-status">EM COMBATE</span>
+        </div>
+
+        <main class="game-center">
+            <div id="game-container">
+                <canvas id="gameCanvas" width="580" height="650" tabindex="0" aria-label="Área de combate Zenith Striker"></canvas>
+                <div id="ui-overlay">
+                    <section id="profile-screen" class="screen hidden">
+                        <h2>IDENTIFIQUE-SE, PILOTO</h2>
+                        <p>Escolha seu nickname para entrar no Ranking Universal.</p>
+                        <form id="profile-form">
+                            <input type="text" id="player-nickname" maxlength="12" autocomplete="nickname" autocapitalize="off" spellcheck="false" placeholder="SEU NICKNAME" aria-label="Nickname do jogador">
+                            <p class="profile-note">Até 12 caracteres. Sem cadastro ou senha.</p>
+                            <p id="profile-status" class="profile-status" role="status"></p>
+                            <button type="submit" id="confirm-nickname">CONFIRMAR</button>
+                        </form>
+                    </section>
+                    <section id="start-screen" class="screen">
+                        <h2 class="menu-title-desktop">ZENITH STRIKER</h2>
+                        <h2 class="menu-title-touch">MENU DE COMBATE</h2>
+                        <div class="player-bar">
+                            <span id="current-player">PILOTO</span>
+                            <button type="button" class="btn-alt btn-small" onclick="editNickname()">ALTERAR</button>
                         </div>
-                    </div>
+                        <div class="menu-buttons">
+                            <button type="button" class="start-button" onclick="startGame()">▶ INICIAR COMBATE</button>
+                            <div class="menu-secondary">
+                                <button type="button" class="btn-alt" onclick="toggleRanking(true)">♜ RANKING</button>
+                                <button type="button" class="btn-alt" onclick="toggleModal(true)">ⓘ INSTRUÇÕES</button>
+                            </div>
+                        </div>
+                        <p class="touch-menu-note">Dispute o ranking com pilotos de qualquer dispositivo.</p>
+                    </section>
+                    <section id="game-over-screen" class="screen hidden">
+                        <h2 class="game-over-text">GAME OVER</h2>
+                        <p id="final-stats"></p>
+                        <p id="record-status" class="record-status" role="status">REGISTRANDO RESULTADO...</p>
+                        <div class="menu-buttons">
+                            <button type="button" onclick="startGame()">REANIMAR NAVE</button>
+                            <div class="menu-secondary">
+                                <button type="button" class="btn-alt" onclick="returnToMenu()">MENU</button>
+                                <button type="button" class="btn-alt" onclick="toggleRanking(true)">RANKING</button>
+                            </div>
+                        </div>
+                    </section>
                 </div>
+            </div>
+        </main>
 
-                <div id="game-over-screen" class="screen hidden">
-                    <div class="game-over-text">GAME OVER</div>
-                    <p id="final-stats" style="margin: 20px 0; font-size: 1.2rem; color: #fff;"></p>
-                    <p id="record-status" class="record-status">REGISTRANDO RESULTADO...</p>
-                    <button onclick="startGame()">REANIMAR NAVE</button>
+        <section class="touch-control left-control" aria-label="Controle de movimento">
+            <h3>DIRECIONAL</h3>
+            <div id="virtual-joystick" class="joystick" aria-label="Joystick virtual; arraste para mover a nave">
+                <span class="joystick-arrow up" aria-hidden="true">▲</span>
+                <span class="joystick-arrow down" aria-hidden="true">▼</span>
+                <span class="joystick-arrow left" aria-hidden="true">◀</span>
+                <span class="joystick-arrow right" aria-hidden="true">▶</span>
+                <div id="joystick-knob" class="joystick-knob"></div>
+            </div>
+            <p>Arraste para mover</p>
+        </section>
+        <section class="touch-control right-control" aria-label="Controle de tiro">
+            <h3>DISPARO</h3>
+            <button type="button" id="fire-button" class="fire-button" aria-label="Tiro: mantenha pressionado para disparar" aria-pressed="false">
+                <span class="crosshair" aria-hidden="true"></span><span>TIRO</span>
+            </button>
+            <p>Segure para disparar</p>
+        </section>
+
+        <aside class="side-panel right-panel">
+            <section class="story-container">
+                <h2 class="story-title">História do Jogo</h2>
+                <p class="story-text">No vácuo profundo, onde as frotas estelares se tornam apenas sucata e ecos, não há destino final — apenas a soberania do fogo. Você é o <strong>Zenith Striker</strong>, o último piloto de elite operando além do horizonte conhecido. Sua missão não é voltar, mas garantir que nada mais avance. No ponto mais alto do cosmos, o recorde de abates é a única prova de que você ainda respira.</p>
+            </section>
+            <section class="mission-box"><h2>MISSÃO</h2><p>Sobreviva ao combate espacial, desvie dos obstáculos e supere os melhores pilotos do mundo. Dispute o Ranking Universal no PC, smartphone ou tablet.</p></section>
+            <section class="combat-objective"><h3>COMBATE ESPACIAL</h3><p>Sobreviva e supere os recordes de abates e distância.</p></section>
+            <footer class="footer-credits">
+                <span class="version-label">ZENITH STRIKER · V2.1</span>
+                <span class="dev-info"><span class="label">Developed by:</span> <span class="handle">@flavioalvesfks</span></span>
+            </footer>
+        </aside>
+    </div>
+
+    <div id="modal-instructions" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="instructions-title">
+        <div class="modal-content instructions-content" tabindex="-1">
+            <button type="button" class="close-modal" onclick="toggleModal(false)" aria-label="Fechar instruções">×</button>
+            <h2 id="instructions-title">INSTRUÇÕES</h2>
+            <div class="keyboard-guide"><img src="img/instructions.png" alt="Instruções do jogo com teclado"></div>
+            <div class="touch-guide">
+                <h3>CONTROLES TOUCH</h3>
+                <ul><li><strong>Direcional:</strong> arraste com o polegar esquerdo para mover a nave em qualquer direção.</li><li><strong>Tiro:</strong> mantenha o botão vermelho pressionado com o polegar direito.</li><li><strong>Pausa e som:</strong> use os botões no topo da tela.</li><li>Pegue power-ups, evite obstáculos e elimine inimigos.</li></ul>
+                <div class="powerup-guide">
+                    <div><img src="assets/shot3.png" alt=""><span>Tiro triplo</span></div>
+                    <div><img src="assets/shield.png" alt=""><span>Escudo</span></div>
+                    <div><img src="assets/lifeup.png" alt=""><span>Vida extra</span></div>
+                    <div><img src="assets/slower.png" alt=""><span>Câmera lenta</span></div>
                 </div>
+                <p>O Ranking Universal considera primeiro os abates e depois a distância.</p>
+                <p class="guide-keyboard">Com teclado: WASD ou setas para mover, Espaço para atirar, Enter para pausar e M para alternar a música.</p>
             </div>
-        </div>
-    </main>
-
-    <aside class="side-panel right-panel">
-        
-        <div class="story-container">
-            <h2 class="story-title">História do Jogo</h2>
-            <p class="story-text">
-                No vácuo profundo, onde as frotas estelares se tornam apenas sucata e ecos, não há destino final — apenas a soberania do fogo. 
-                Você é o <strong>Zenith Striker</strong>, o último piloto de elite operando além do horizonte conhecido. 
-                Sua missão não é voltar, mas garantir que nada mais avance. No ponto mais alto do cosmos, o recorde de abates é a única prova de que você ainda respira.
-            </p>
-        </div>
-        
-        <div class="footer-credits">
-            
-            <div class="tech-icons">
-                <i class="fab fa-html5" title="HTML5"></i>
-                <i class="fab fa-css3-alt" title="CSS3"></i>
-                <i class="fab fa-js-square" title="JavaScript"></i>
-            </div>
-
-            <div class="dev-info">
-                <span class="label">Developed by:</span>
-                <span class="handle">@flavioalvesfks</span>
-            </div>
-        </div>
-    </aside>
-</div>
-
-<div id="modal-instructions" class="modal hidden">
-    <div class="modal-content">
-        <span class="close-modal" onclick="toggleModal(false)">&times;</span>
-        <img src="img/instructions.png" alt="Como Jogar">
-    </div>
-</div>
-
-<div id="modal-ranking" class="modal hidden">
-    <div class="modal-content" style="width: 90%; max-width: 500px;">
-        <span class="close-modal" onclick="toggleRanking(false)">&times;</span>
-        <h2 style="color: #ffe229; text-align: center; margin-bottom: 20px; font-family: 'Courier New', monospace;">BEST STRIKERS</h2>
-        
-        <div style="display: flex; justify-content: space-between; border-bottom: 2px solid #fb8319; padding-bottom: 10px; color: #fb8319; font-weight: bold; text-transform: uppercase;">
-            <span style="flex: 1; text-align: left;"><i class="fas fa-user"></i> PLAYER</span>
-            <span style="flex: 1; text-align: center;"><i class="fas fa-crosshairs"></i> KILLS</span>
-            <span style="flex: 1; text-align: right;"><i class="fas fa-route"></i> DISTANCE</span>
-        </div>
-        
-        <p id="ranking-source" role="status" style="text-align:center; color:#ffe229; font-size:0.8rem; margin-top:12px;">CARREGANDO RANKING UNIVERSAL...</p>
-        <div id="ranking-list" style="max-height: 40vh; overflow-y: auto; margin-top: 15px; padding-right: 5px;">
-        </div>
-        
-        <div style="margin-top: 25px; border-top: 1px solid rgba(255,255,255,0.2); padding-top: 15px; text-align: center; font-size: 0.85rem; color: #fff; line-height: 1.5;">
-            A glória é eterna, mas os recordes foram feitos para serem quebrados. Encare o vácuo e prove o seu valor!
         </div>
     </div>
-</div>
-
-<script src="js/game.js"></script>
+    <div id="modal-ranking" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="ranking-title">
+        <div class="modal-content ranking-content" tabindex="-1">
+            <button type="button" class="close-modal" onclick="toggleRanking(false)" aria-label="Fechar ranking">×</button>
+            <h2 id="ranking-title">BEST STRIKERS</h2>
+            <p id="ranking-source" role="status">CARREGANDO RANKING UNIVERSAL...</p>
+            <div class="rank-heading"><span>PLAYER</span><span>KILLS</span><span>DISTANCE</span></div>
+            <div id="ranking-list" aria-live="polite"></div>
+            <p class="ranking-footer">A glória é eterna, mas os recordes foram feitos para serem quebrados.</p>
+        </div>
+    </div>
+    <script src="js/touch-controls.js"></script>
+    <script src="js/game.js"></script>
 </body>
 </html>
